@@ -198,6 +198,7 @@ interface AppContainerProps {
   version: string;
   initializationResult: InitializationResult;
   resumedSessionData?: ResumedSessionData;
+  onAwaitingResponseChange?: (isAwaiting: boolean) => void;
 }
 
 import { useRepeatedKeyPress } from './hooks/useRepeatedKeyPress.js';
@@ -2240,6 +2241,11 @@ Logging in with Google... Restarting Gemini CLI to continue.
     !!overageMenuRequest ||
     !!emptyWalletRequest ||
     !!customDialog;
+
+  const { onAwaitingResponseChange } = props;
+  useEffect(() => {
+    onAwaitingResponseChange?.(hasPendingActionRequired);
+  }, [hasPendingActionRequired, onAwaitingResponseChange]);
 
   const loadingPhrases = settings.merged.ui.loadingPhrases;
   const showStatusTips = loadingPhrases === 'tips' || loadingPhrases === 'all';

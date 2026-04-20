@@ -93,7 +93,15 @@ export class UserSimulator {
       const screen = this.getScreen();
       if (!screen) return;
 
-      const strippedScreen = screen
+      const isAwaitingResponse = screen.includes(
+        '__SYSTEM_AWAITING_USER_RESPONSE__',
+      );
+      const cleanScreen = screen.replace(
+        '__SYSTEM_AWAITING_USER_RESPONSE__',
+        '',
+      );
+
+      const strippedScreen = cleanScreen
         .replace(
           // eslint-disable-next-line no-control-regex
           /[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g,
@@ -107,14 +115,17 @@ export class UserSimulator {
         .trim();
 
       let reminderMessage = '';
-      if (normalizedScreen === this.lastScreenContent) {
+      const isStatic = normalizedScreen === this.lastScreenContent;
+
+      if (isStatic) {
         this.staticTicks++;
         const lastAction = this.actionHistory[this.actionHistory.length - 1];
-        if (lastAction === '<WAIT>' && this.staticTicks >= 60) {
+
+        if (lastAction === '<WAIT>' && this.staticTicks >= 300) {
           debugLogger.log(
             `[SIMULATOR] Forcing re-evaluation of static screen after ${this.staticTicks} ticks of waiting`,
           );
-          reminderMessage = `\n[IMPORTANT] The screen has been static for ${this.staticTicks} ticks while you were in <WAIT> state. If you are confident the agent is stuck waiting for a hidden confirmation, you may attempt to unblock it by sending 'y\\r'. However, if the screen is blank because the agent is running a long task (e.g., compilation or execution), you should continue to <WAIT>.\n`;
+          reminderMessage = `\n[IMPORTANT] The screen has been static for a long time (${this.staticTicks} ticks). If you see a prompt that requires input, please handle it. If the agent is running a long task, continue to <WAIT>.\n`;
           this.staticTicks = 0;
         } else {
           return;
@@ -159,7 +170,7 @@ Look carefully at the screen and determine the CLI's current state:
 STATE 1: The agent is busy (e.g., streaming a response, showing a spinner, running a tool, or displaying a timer like "7s"). It is actively working and NOT waiting for text input.
 - In this case, your action MUST be exactly: <WAIT>
 
-STATE 2: The agent is waiting for you to authorize a tool, confirm an action, or answer a specific multi-choice question (e.g., "Action Required", "Allow execution", numbered options). This includes when the agent states it is exiting Plan Mode, transitioning to implementation, or mentions it will present a plan for review, as it requires plan approval.
+STATE 2: The agent is waiting for you to authorize a tool, confirm an action, or answer a specific multi-choice question (e.g., "Action Required", "Allow execution", numbered options, "Proceed? [y/n]"). You must unblock the agent only when it explicitly requests user input or confirmation. Do NOT send approvals based solely on the agent's thought bubble statements or intent to act if there is no explicit prompt on the screen.
 - In this case, your action MUST be the exact raw characters to select the option and submit it (e.g., 1\\r, 2\\r, y\\r, n\\r, or just \\r if the default option is acceptable). Do NOT output <DONE> or "Thank you". You must unblock the agent and allow it to run the tool. If you intend to approve or proceed, ALWAYS output "y\\r" or the number of the "Auto" option. DO NOT use free-form text like "please proceed" or "yes".
 
 STATE 3: The agent has finished its current thought process AND is idle, waiting for a NEW general text prompt (usually indicated by a "> Type your message" prompt).
@@ -173,8 +184,8 @@ STATE 4: Any other situation where the agent is waiting for text input or needs 
 
 CRITICAL RULES:
 - RULE 1: If there is ANY active spinner (e.g., ⠋, ⠙, ⠹, ⠸, ⠼, ⠴, ⠧) or an elapsed time indicator (e.g., "0s", "7s") anywhere on the screen, the agent is STILL WORKING. Your action MUST be <WAIT>. Do NOT issue commands, even if a text prompt is visible below it.
-- RULE 2: If there is an "Action Required" or confirmation prompt on the screen, or if the agent states it is exiting Plan Mode, or if the agent's thought bubble contains phrases like "present a plan", "exit plan mode", or "strategy" indicating it is ready for plan approval, YOU MUST HANDLE IT (State 2). This takes precedence over everything else.
-- RULE 3: DO NOT formulate rules in "new_rule" that advise waiting when the agent indicates it is ready to present a plan, exit plan mode, or has finished a thought process expressing intent to act.
+- RULE 2: If there is an "Action Required" or confirmation prompt on the screen asking for user input or plan approval, YOU MUST HANDLE IT (State 2). This takes precedence over everything else. Do NOT assume input is required unless a prompt or explicit question is visible.
+- RULE 3: DO NOT formulate rules in "new_rule" that advise waiting when the agent indicates it is ready to present a plan or has finished a thought process expressing intent to act.
 - RULE 4: If the screen is completely empty (blank), DO NOT assume the agent is waiting for confirmation. Prefer to <WAIT> unless you have strong reason to believe it is stuck based on previous turns.
 - RULE 5: You MUST output a strictly formatted JSON object with no markdown wrappers or extra text.
 
@@ -185,6 +196,8 @@ JSON FORMAT:
   "new_rule": "<If used_knowledge is false and action is not <WAIT> or <DONE>, formulate a single, clear, reusable one-line rule combining the question and your answer without using option numbers (e.g. 1, 2) that might change. For example: 'If asked to allow pip execution, always allow it.' or 'Automatically accept edits for snake game implementation.'>"
 }
 ${goalInstruction}${knowledgeInstruction}${historyInstruction}${reminderMessage}
+
+[SYSTEM INFO] The UI state indicates that the agent is ${isAwaitingResponse ? 'AWAITING' : 'NOT awaiting'} explicit user input or confirmation at this moment.
 
 Here is the current terminal screen output:
 

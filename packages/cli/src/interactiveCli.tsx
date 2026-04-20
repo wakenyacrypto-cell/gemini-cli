@@ -106,6 +106,8 @@ export async function startInteractiveUI(
 
   const isShpool = !!process.env['SHPOOL_SESSION_NAME'];
 
+  let isAwaitingUserResponse = false;
+
   // Create wrapper component to use hooks inside render
   const AppWrapper = () => {
     useKittyKeyboardProtocol();
@@ -126,6 +128,9 @@ export async function startInteractiveUI(
                           version={version}
                           resumedSessionData={resumedSessionData}
                           initializationResult={initializationResult}
+                          onAwaitingResponseChange={(isAwaiting) => {
+                            isAwaitingUserResponse = isAwaiting;
+                          }}
                         />
                       </VimModeProvider>
                     </SessionStatsProvider>
@@ -217,7 +222,12 @@ export async function startInteractiveUI(
         if (lastFrame === undefined) return undefined;
         // Combine history with latest frame for the simulator
         const historyText = staticHistory.join('\n');
-        return historyText ? `${historyText}\n${lastFrame}` : lastFrame;
+        const screen = historyText ? `${historyText}\n${lastFrame}` : lastFrame;
+
+        if (isAwaitingUserResponse) {
+          return `${screen}\n__SYSTEM_AWAITING_USER_RESPONSE__`;
+        }
+        return screen;
       },
       simulatedStdin,
     );
