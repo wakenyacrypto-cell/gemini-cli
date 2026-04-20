@@ -93,6 +93,7 @@ import {
   LegacyAgentProtocol,
   type InjectionSource,
   startMemoryService,
+  CoreToolCallStatus,
 } from '@google/gemini-cli-core';
 import { validateAuthMethod } from '../config/auth.js';
 import process from 'node:process';
@@ -188,7 +189,6 @@ import {
 import {
   getLastTurnToolCallIds,
   isToolExecuting,
-  isToolAwaitingConfirmation,
   getAllToolCalls,
 } from './utils/historyUtils.js';
 
@@ -1318,7 +1318,11 @@ Logging in with Google... Restarting Gemini CLI to continue.
 
   cancelHandlerRef.current = useCallback(
     (shouldRestorePrompt: boolean = true) => {
-      if (isToolAwaitingConfirmation(pendingHistoryItems)) {
+      if (
+        pendingToolCalls.some(
+          (tc) => tc.status === CoreToolCallStatus.AwaitingApproval,
+        )
+      ) {
         return; // Don't clear - user may be composing a follow-up message
       }
       if (isToolExecuting(pendingHistoryItems)) {
@@ -1352,6 +1356,7 @@ Logging in with Google... Restarting Gemini CLI to continue.
       getQueuedMessagesText,
       clearQueue,
       pendingHistoryItems,
+      pendingToolCalls,
     ],
   );
 
@@ -2221,8 +2226,11 @@ Logging in with Google... Restarting Gemini CLI to continue.
     !!newAgents;
 
   const hasPendingToolConfirmation = useMemo(
-    () => isToolAwaitingConfirmation(pendingHistoryItems),
-    [pendingHistoryItems],
+    () =>
+      pendingToolCalls.some(
+        (tc) => tc.status === CoreToolCallStatus.AwaitingApproval,
+      ),
+    [pendingToolCalls],
   );
 
   const hasConfirmUpdateExtensionRequests =
@@ -2338,7 +2346,9 @@ Logging in with Google... Restarting Gemini CLI to continue.
       !config.isModelSteeringEnabled() ||
       streamingState !== StreamingState.Idle ||
       !isMcpReady ||
-      isToolAwaitingConfirmation(pendingHistoryItems)
+      pendingToolCalls.some(
+        (tc) => tc.status === CoreToolCallStatus.AwaitingApproval,
+      )
     ) {
       return;
     }
@@ -2359,6 +2369,7 @@ Logging in with Google... Restarting Gemini CLI to continue.
     consumePendingHints,
     pendingHistoryItems,
     pendingHintCount,
+    pendingToolCalls,
   ]);
 
   const allToolCalls = useMemo(
