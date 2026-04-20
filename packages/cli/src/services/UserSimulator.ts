@@ -187,7 +187,8 @@ CRITICAL RULES:
 - RULE 2: If there is an "Action Required" or confirmation prompt on the screen asking for user input or plan approval, YOU MUST HANDLE IT (State 2). This takes precedence over everything else. Do NOT assume input is required unless a prompt or explicit question is visible.
 - RULE 3: DO NOT formulate rules in "new_rule" that advise waiting when the agent indicates it is ready to present a plan or has finished a thought process expressing intent to act.
 - RULE 4: If the screen is completely empty (blank), DO NOT assume the agent is waiting for confirmation. Prefer to <WAIT> unless you have strong reason to believe it is stuck based on previous turns.
-- RULE 5: You MUST output a strictly formatted JSON object with no markdown wrappers or extra text.
+- RULE 5: If [SYSTEM INFO] indicates the agent is NOT awaiting explicit user input or confirmation, you should strongly prefer to output <WAIT> instead of sending newlines (\\r) or authorizations (y\\r), even if your User Knowledge Base suggests otherwise. Only override this if you have strong reason to believe the agent is stuck.
+- RULE 6: You MUST output a strictly formatted JSON object with no markdown wrappers or extra text.
 
 JSON FORMAT:
 {
